@@ -37,8 +37,11 @@ jobs:
       - name: Build
         run: npm run build --prefix app
 
+      - name: Sanity: list build output
+        run: ls -la app && ls -la app/dist || true
+
       - name: Package artifact
-        run: tar -czf build-artifact.tar.gz app dist pm2
+        run: tar -czf build-artifact.tar.gz app pm2
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
