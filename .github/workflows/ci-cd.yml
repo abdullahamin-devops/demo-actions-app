@@ -1,0 +1,75 @@
+name: CI/CD (single machine)
+
+on:
+  push:
+    branches: [ "main" ]      # auto deploy to staging on push
+  workflow_dispatch:          # manual run to promote to production
+    inputs:
+      target:
+        description: "Choose environment"
+        type: choice
+        default: "staging"
+        options: [ "staging", "production" ]
+
+env:
+  STAGING_DIR: /opt/demo-actions-app/staging
+  PRODUCTION_DIR: /opt/demo-actions-app/production
+
+jobs:
+  build:
+    uses: ./.github/workflows/reusable-build.yml
+    with:
+      node-version: "18"
+
+  deploy-staging:
+    needs: build
+    runs-on: self-hosted
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target == 'staging')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-build
+
+      - name: Prepare staging directory
+        run: |
+          sudo mkdir -p "$STAGING_DIR"
+          sudo chown -R $USER:$USER "$STAGING_DIR"
+          tar -xzf build-artifact.tar.gz -C "$STAGING_DIR"
+
+      - name: Install & build (staging)
+        run: |
+          npm ci --prefix "$STAGING_DIR/app"
+          npm run build --prefix "$STAGING_DIR/app"
+
+      - name: Start/Reload PM2 (staging on :4001)
+        run: |
+          cd "$STAGING_DIR"
+          pm2 startOrReload pm2/ecosystem.staging.config.cjs || pm2 start pm2/ecosystem.staging.config.cjs
+          pm2 save
+
+  deploy-production:
+    needs: [build, deploy-staging]
+    runs-on: self-hosted
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'production'
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-build
+
+      - name: Prepare production directory
+        run: |
+          sudo mkdir -p "$PRODUCTION_DIR"
+          sudo chown -R $USER:$USER "$PRODUCTION_DIR"
+          tar -xzf build-artifact.tar.gz -C "$PRODUCTION_DIR"
+
+      - name: Install & build (production)
+        run: |
+          npm ci --prefix "$PRODUCTION_DIR/app"
+          npm run build --prefix "$PRODUCTION_DIR/app"
+
+      - name: Start/Reload PM2 (production on :4002)
+        run: |
+          cd "$PRODUCTION_DIR"
+          pm2 startOrReload pm2/ecosystem.production.config.cjs || pm2 start pm2/ecosystem.production.config.cjs
+          pm2 save
+

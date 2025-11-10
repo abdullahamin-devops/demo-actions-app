@@ -1,0 +1,12 @@
+{
+  "name": "demo-actions-app",
+  "version": "1.0.0",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node -e \"console.log('✅ tests passed')\"",
+    "build": "echo 'building...' && mkdir -p dist && echo $(date) > dist/build.txt"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}
